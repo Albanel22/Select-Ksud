@@ -1,0 +1,71 @@
+name: ksud - gate UAPI + build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ksud_pin:
+        description: "Commit/ref ksud a tester (vide = config/ksud-pin.txt)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - "scripts/select-ksud.sh"
+      - "config/ksud-pin.txt"
+      - ".github/workflows/ksud.yml"
+
+jobs:
+  ksud:
+    runs-on: ubuntu-latest
+    env:
+      DRIVER_REPO: "https://github.com/KernelSU-Next/KernelSU-Next.git"
+      DRIVER_REF: "e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a"
+    steps:
+      - name: Checkout du depot
+        uses: actions/checkout@v4
+
+      - name: Checkout driver KernelSU-Next (legacy, commit epingle)
+        run: |
+          git clone "$DRIVER_REPO" KernelSU-Next
+          git -C KernelSU-Next checkout --detach "$DRIVER_REF"
+
+      - name: Gate UAPI + selection ksud
+        run: bash scripts/select-ksud.sh
+        env:
+          KSU_DRIVER_DIR: ${{ github.workspace }}/KernelSU-Next
+          KSUD_PIN_SHA: ${{ inputs.ksud_pin }}
+
+      - name: Rapport du gate (toujours uploade)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksud-uapi-gate
+          path: |
+            output/ksud-uapi-gate.txt
+            output/ksud-source.env
+
+      - name: Rust + cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: NDK + libclang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
+          NDK="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/ndk/* | sort -V | tail -n1)"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+
+      - name: Build ksud
+        run: |
+          source output/ksud-source.env
+          echo "ksud : $KSUD_SHA (UAPI $KSUD_UAPI = driver $DRIVER_UAPI)"
+          cd "$KSUD_SRC_DIR/userspace/ksud"
+          cargo ndk -t arm64-v8a build --release
+          cp target/aarch64-linux-android/release/ksud "$GITHUB_WORKSPACE/output/ksud"
+
+      - name: Binaire ksud
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksud-aarch64
+          path: output/ksud
