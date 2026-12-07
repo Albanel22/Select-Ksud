@@ -1,0 +1,20 @@
+- name: Gate UAPI + sélection ksud
+        run: bash scripts/select-ksud.sh
+        env:
+          KSU_DRIVER_DIR: ${{ github.workspace }}/KernelSU-Next   # votre checkout driver
+          # KERNEL_DIR: ...   # seulement si l'auto-détection ne suffit pas
+
+      - name: Build ksud
+        run: |
+          source output/ksud-source.env
+          echo "ksud : $KSUD_SHA (UAPI $KSUD_UAPI = driver $DRIVER_UAPI)"
+          cd "$KSUD_SRC_DIR/userspace/ksud"
+          # … votre commande cargo actuelle, inchangée …
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ksud-uapi-gate
+          path: |
+            output/ksud-uapi-gate.txt
+            output/ksud-source.env
